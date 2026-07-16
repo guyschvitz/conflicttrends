@@ -1,0 +1,35 @@
+Package: conflicttrends
+Type: Package
+Title: Trend Metrics and Rankings for Conflict Monitoring Panels
+Version: 0.1.0
+Authors@R: person(
+    given = "Guy",
+    family = "Schvitz",
+    email = "guy.schvitz@ec.europa.eu",
+    role = c("aut", "cre")
+  )
+Description: Computes comparable trend metrics for unit-time panels used in
+    conflict monitoring: the current level, change against a robust baseline
+    centre, change against the preceding period, and a standardised change
+    score ("anomaly") expressed in multiples of a unit's own typical
+    fluctuations. Also ranks units across metrics within configurable
+    grouping scopes. Designed to serve both dense country-month panels and
+    sparse dyad-month panels from a single implementation.
+License: MIT + file LICENSE
+Encoding: UTF-8
+LazyData: true
+Depends:
+    R (>= 4.1.0)
+Imports:
+    data.table (>= 1.13.0),
+    dplyr (>= 1.1.0),
+    lubridate,
+    purrr,
+    rlang,
+    stats,
+    tibble,
+    tidyr
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.0.0
