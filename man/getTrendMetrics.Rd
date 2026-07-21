@@ -6,8 +6,8 @@
 \usage{
 getTrendMetrics(
   input.df,
-  group.cols = "unit_id",
-  time.col = "period",
+  id.cols = "unit_id",
+  time.cols = "period",
   value.col = "events",
   baseline.window = 12L,
   robust = TRUE,
@@ -22,9 +22,11 @@ getTrendMetrics(
 \item{input.df}{A data.frame (or data.table) in long unit-time format.
 The input is copied and never modified in place.}
 
-\item{group.cols}{Character. Names of columns to group trend metrics by.}
+\item{id.cols}{Character. Column(s) identifying each unit (series); metrics
+are computed independently within each combination of these columns.}
 
-\item{time.col}{Character. Name of the (sortable) time column.}
+\item{time.cols}{Character. One or more columns used to order observations
+within each unit (e.g. "month", or c("period_start", "period_end")).}
 
 \item{value.col}{Character. Name of the numeric value column, already
 aggregated upstream if aggregation is wanted.}
@@ -53,7 +55,7 @@ during calculation (\code{spread}, \code{n_ref}, \code{n_full}, and raw
 intermediates). Default FALSE.}
 }
 \value{
-A tibble, ordered by group and time, with the input columns plus
+A tibble, ordered by unit and time, with the input columns plus
   \code{level}, \code{chg_vs_ref}, \code{chg_vs_prev}, \code{ref_center},
   \code{value_prev}, and \code{anomaly} (and the auxiliary columns when
   \code{include.aux = TRUE}).
@@ -124,8 +126,8 @@ example.df <- data.frame(
 )
 getTrendMetrics(
   input.df = example.df,
-  group.cols = "unit_id",
-  time.col = "period",
+  id.cols = "unit_id",
+  time.cols = "period",
   value.col = "events",
   baseline.window = 6L
 )

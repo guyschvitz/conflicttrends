@@ -57,8 +57,10 @@
 #'
 #' @param input.df A data.frame (or data.table) in long unit-time format.
 #'   The input is copied and never modified in place.
-#' @param group.cols Character. Names of columns to group trend metrics by.
-#' @param time.col Character. Name of the (sortable) time column.
+#' @param id.cols Character. Column(s) identifying each unit (series); metrics
+#'   are computed independently within each combination of these columns.
+#' @param time.cols Character. One or more columns used to order observations
+#'   within each unit (e.g. "month", or c("period_start", "period_end")).
 #' @param value.col Character. Name of the numeric value column, already
 #'   aggregated upstream if aggregation is wanted.
 #' @param baseline.window Integer. Number of preceding observations in the
@@ -77,7 +79,7 @@
 #' @param include.aux Logical. If TRUE, also return auxiliary columns created
 #'   during calculation (\code{spread}, \code{n_ref}, \code{n_full}, and raw
 #'   intermediates). Default FALSE.
-#' @return A tibble, ordered by group and time, with the input columns plus
+#' @return A tibble, ordered by unit and time, with the input columns plus
 #'   \code{level}, \code{chg_vs_ref}, \code{chg_vs_prev}, \code{ref_center},
 #'   \code{value_prev}, and \code{anomaly} (and the auxiliary columns when
 #'   \code{include.aux = TRUE}).
@@ -92,15 +94,15 @@
 #' )
 #' getTrendMetrics(
 #'   input.df = example.df,
-#'   group.cols = "unit_id",
-#'   time.col = "period",
+#'   id.cols = "unit_id",
+#'   time.cols = "period",
 #'   value.col = "events",
 #'   baseline.window = 6L
 #' )
 getTrendMetrics <- function(
     input.df,
-    group.cols = "unit_id",
-    time.col = "period",
+    id.cols = "unit_id",
+    time.cols = "period",
     value.col = "events",
     baseline.window = 12L,
     robust = TRUE,
@@ -115,10 +117,13 @@ getTrendMetrics <- function(
   if (!is.data.frame(input.df) || nrow(input.df) == 0) {
     stop("Argument 'input.df' must be a non-empty data.frame.")
   }
-  if (!is.character(group.cols) || length(group.cols) < 1) {
-    stop("Argument 'group.cols' must be a non-empty character vector.")
+  if (!is.character(id.cols) || length(id.cols) < 1) {
+    stop("Argument 'id.cols' must be a non-empty character vector.")
   }
-  required.cols.vec <- c(group.cols, time.col, value.col)
+  if (!is.character(time.cols) || length(time.cols) < 1) {
+    stop("Argument 'time.cols' must be a non-empty character vector.")
+  }
+  required.cols.vec <- c(id.cols, time.cols, value.col)
   missing.cols.vec <- setdiff(required.cols.vec, names(input.df))
   if (length(missing.cols.vec) > 0) {
     stop(
@@ -150,10 +155,10 @@ getTrendMetrics <- function(
     )
   }
 
-  # --- Copy to a data.table and order by group, then time (never mutate input) ---
+  # --- Copy to a data.table and order by unit, then time (never mutate input) ---
   dt <- data.table::copy(input.df)
   data.table::setDT(dt)
-  data.table::setkeyv(dt, c(group.cols, time.col))
+  data.table::setkeyv(dt, c(id.cols, time.cols))
 
   # Minimum usable observations: the non-zero gate when filtering, else 2
   min.usable <- if (nonzero.only) {min.obs} else {2L}
@@ -161,19 +166,19 @@ getTrendMetrics <- function(
   # Preceding value (t-1). Also the series the baseline is rolled over, so
   # the baseline window excludes the current observation.
   dt[, value_prev := data.table::shift(.SD[[1L]], n = 1L, type = "lag"),
-     by = c(group.cols), .SDcols = value.col]
+     by = c(id.cols), .SDcols = value.col]
 
   # --- Baseline counts ---
   # n_full: non-missing observations in the window (baseline completeness)
   dt[, n_full := data.table::frollsum(
     as.numeric(!is.na(value_prev)), baseline.window, align = "right"
-  ), by = c(group.cols)]
+  ), by = c(id.cols)]
   # n_ref: observations informing the anomaly (non-zero count when filtering)
   if (nonzero.only) {
     dt[, n_ref := data.table::frollsum(
       as.numeric(!is.na(value_prev) & value_prev != 0), baseline.window,
       align = "right"
-    ), by = c(group.cols)]
+    ), by = c(id.cols)]
   } else {
     dt[, n_ref := n_full]
   }
@@ -187,7 +192,7 @@ getTrendMetrics <- function(
         v <- w[!is.na(w)]
         if (length(v) == 0L) {NA_real_} else {stats::median(v)}
       }
-    ), by = c(group.cols)]
+    ), by = c(id.cols)]
 
     if (nonzero.only) {
       # Anomaly centre and spread over non-zero observations only
@@ -197,14 +202,14 @@ getTrendMetrics <- function(
           v <- w[!is.na(w) & w != 0]
           if (length(v) == 0L) {NA_real_} else {stats::median(v)}
         }
-      ), by = c(group.cols)]
+      ), by = c(id.cols)]
       dt[, anomaly_spread_raw := data.table::frollapply(
         value_prev, baseline.window, align = "right",
         FUN = function(w) {
           v <- w[!is.na(w) & w != 0]
           if (length(v) == 0L) {NA_real_} else {stats::mad(v)}
         }
-      ), by = c(group.cols)]
+      ), by = c(id.cols)]
     } else {
       # Non-zero filter off: anomaly centre equals the reference centre
       dt[, anomaly_center := ref_center]
@@ -214,7 +219,7 @@ getTrendMetrics <- function(
           v <- w[!is.na(w)]
           if (length(v) == 0L) {NA_real_} else {stats::mad(v)}
         }
-      ), by = c(group.cols)]
+      ), by = c(id.cols)]
     }
 
   } else {
@@ -224,10 +229,10 @@ getTrendMetrics <- function(
     # divisor changes (n_full vs n_ref).
     dt[, roll_sum := data.table::frollsum(
       value_prev, baseline.window, align = "right", na.rm = TRUE
-    ), by = c(group.cols)]
+    ), by = c(id.cols)]
     dt[, roll_sumsq := data.table::frollsum(
       value_prev^2, baseline.window, align = "right", na.rm = TRUE
-    ), by = c(group.cols)]
+    ), by = c(id.cols)]
 
     dt[, ref_center := roll_sum / n_full]
 

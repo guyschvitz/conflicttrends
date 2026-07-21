@@ -1,7 +1,7 @@
 Package: conflicttrends
 Type: Package
 Title: Trend Metrics and Rankings for Conflict Monitoring Panels
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: person(
     given = "Guy",
     family = "Schvitz",
@@ -23,7 +23,6 @@ Depends:
 Imports:
     data.table (>= 1.13.0),
     dplyr (>= 1.1.0),
-    lubridate,
     purrr,
     rlang,
     stats,

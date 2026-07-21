@@ -26,5 +26,5 @@ utils::globalVariables(c(
   "anomaly_spread_raw", "roll_sum", "roll_sumsq", "n_div", "spread",
   "level", "anomaly", "chg_vs_ref", "chg_vs_prev",
   # created by getTrendRankings
-  "period_start", "period_end", "period_label", "rank_value"
+  "rank_value"
 ))

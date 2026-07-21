@@ -213,8 +213,7 @@ test_that("hand-computed values are correct", {
 
 
 # ---------------------------------------------------------------------------
-# Boundary: baseline-dependent columns NA before a full window;
-# level / value_prev / chg_vs_prev available as soon as their lag exists
+# Boundary: baseline-dependent columns NA before a full window
 # ---------------------------------------------------------------------------
 test_that("boundary rows are NA for baseline-dependent columns only", {
   panel.df <- data.frame(
@@ -224,14 +223,11 @@ test_that("boundary rows are NA for baseline-dependent columns only", {
   )
   res <- as.data.frame(getTrendMetrics(panel.df, baseline.window = 6L))
 
-  # First baseline.window rows: no complete baseline
   expect_true(all(is.na(res$ref_center[1:6])))
   expect_true(all(is.na(res$chg_vs_ref[1:6])))
   expect_true(all(is.na(res$anomaly[1:6])))
-  # Row baseline.window + 1 is the first populated one
   expect_false(is.na(res$anomaly[7]))
 
-  # level always present; value_prev / chg_vs_prev present from row 2
   expect_false(any(is.na(res$level)))
   expect_true(is.na(res$value_prev[1]))
   expect_false(any(is.na(res$value_prev[2:12])))
@@ -241,7 +237,7 @@ test_that("boundary rows are NA for baseline-dependent columns only", {
 
 
 # ---------------------------------------------------------------------------
-# Floor: a flat baseline gives spread == floor, not zero
+# Floor
 # ---------------------------------------------------------------------------
 test_that("spread floor binds on a flat baseline", {
   flat.df <- data.frame(
@@ -251,8 +247,8 @@ test_that("spread floor binds on a flat baseline", {
   res <- as.data.frame(getTrendMetrics(
     flat.df, baseline.window = 6L, spread.floor = 1, include.aux = TRUE
   ))
-  expect_equal(res$spread[7], 1)      # raw MAD is 0, floored to 1
-  expect_equal(res$anomaly[7], 0)     # value equals its own baseline centre
+  expect_equal(res$spread[7], 1)
+  expect_equal(res$anomaly[7], 0)
 })
 
 test_that("spread floor does not bind when variability exceeds it", {
@@ -269,7 +265,7 @@ test_that("spread floor does not bind when variability exceeds it", {
 
 
 # ---------------------------------------------------------------------------
-# min.obs gate: too few non-zero baseline obs -> anomaly NA, ref_center kept
+# min.obs gate and min.value guard
 # ---------------------------------------------------------------------------
 test_that("min.obs gate blanks the anomaly but keeps ref_center", {
   sparse.df <- data.frame(
@@ -280,23 +276,18 @@ test_that("min.obs gate blanks the anomaly but keeps ref_center", {
   res <- as.data.frame(getTrendMetrics(
     sparse.df, baseline.window = 6L, nonzero.only = TRUE, min.obs = 3L
   ))
-  # Row 7 baseline c(0,0,1,0,2,0): only 2 non-zero < min.obs -> gated
   expect_true(is.na(res$anomaly[7]))
   expect_false(is.na(res$ref_center[7]))
-  expect_equal(res$ref_center[7], 0)          # median over all obs
+  expect_equal(res$ref_center[7], 0)
 })
 
-
-# ---------------------------------------------------------------------------
-# min.value guard: suppress quiet units, keep emergences and de-escalations
-# ---------------------------------------------------------------------------
 test_that("min.value suppresses quiet anomalies but keeps active ones", {
   panel.df <- data.frame(
     unit_id = rep(c("QUIET", "EMERGE", "DEESC"), each = 8),
     period = rep(1:8, times = 3),
-    events = c(1, 0, 1, 0, 1, 0, 1, 2,          # quiet throughout, small bump
-               0, 0, 0, 0, 0, 0, 0, 20,         # quiet baseline, big spike
-               30, 25, 28, 26, 27, 29, 30, 1),  # active baseline, drops to 1
+    events = c(1, 0, 1, 0, 1, 0, 1, 2,
+               0, 0, 0, 0, 0, 0, 0, 20,
+               30, 25, 28, 26, 27, 29, 30, 1),
     stringsAsFactors = FALSE
   )
   res <- as.data.frame(getTrendMetrics(
@@ -304,26 +295,25 @@ test_that("min.value suppresses quiet anomalies but keeps active ones", {
   ))
   r8 <- function(u) res[res$unit_id == u & res$period == 8, ]
 
-  expect_true(is.na(r8("QUIET")$anomaly))        # both below 5 -> suppressed
-  expect_false(is.na(r8("EMERGE")$anomaly))      # current 20 -> kept
-  expect_false(is.na(r8("DEESC")$anomaly))       # baseline ~27 -> kept
-  expect_true(r8("DEESC")$anomaly < 0)           # de-escalation stays negative
-  expect_false(is.na(r8("QUIET")$chg_vs_ref))    # change columns untouched
+  expect_true(is.na(r8("QUIET")$anomaly))
+  expect_false(is.na(r8("EMERGE")$anomaly))
+  expect_false(is.na(r8("DEESC")$anomaly))
+  expect_true(r8("DEESC")$anomaly < 0)
+  expect_false(is.na(r8("QUIET")$chg_vs_ref))
 })
 
 test_that("min.value = NULL leaves the anomaly untouched", {
   panel.df <- makePanel(n.units = 3, n.time = 20, seed = 5)
   res.off <- getTrendMetrics(panel.df, baseline.window = 6L, min.value = NULL)
   res.zero <- getTrendMetrics(panel.df, baseline.window = 6L, min.value = 0)
-  # No value can be below 0, so the guard never fires
   expect_equal(res.off$anomaly, res.zero$anomaly)
 })
 
 
 # ---------------------------------------------------------------------------
-# Multi-column grouping equals a single concatenated key
+# Multi-column id.cols equals a single concatenated key
 # ---------------------------------------------------------------------------
-test_that("multi-column grouping equals a single concatenated key", {
+test_that("multi-column id.cols equals a single concatenated key", {
   set.seed(3)
   panel.df <- expand.grid(
     g1 = c("A", "B"), g2 = c("X", "Y"), period = 1:20,
@@ -333,11 +323,11 @@ test_that("multi-column grouping equals a single concatenated key", {
   panel.df$id <- paste(panel.df$g1, panel.df$g2, sep = "_")
 
   res.multi <- as.data.frame(getTrendMetrics(
-    panel.df, group.cols = c("g1", "g2"), time.col = "period",
+    panel.df, id.cols = c("g1", "g2"), time.cols = "period",
     value.col = "events", baseline.window = 6L, include.aux = TRUE
   ))
   res.single <- as.data.frame(getTrendMetrics(
-    panel.df, group.cols = "id", time.col = "period",
+    panel.df, id.cols = "id", time.cols = "period",
     value.col = "events", baseline.window = 6L, include.aux = TRUE
   ))
 
@@ -351,7 +341,40 @@ test_that("multi-column grouping equals a single concatenated key", {
 
 
 # ---------------------------------------------------------------------------
-# include.aux toggles the auxiliary columns
+# Two time columns: ordering matches a single equivalent time key
+# ---------------------------------------------------------------------------
+test_that("two time.cols order the same as one equivalent key", {
+  # period_start / period_end sort identically to a single 'period' index
+  base.df <- data.frame(
+    unit_id = rep(c("A", "B"), each = 10),
+    period = rep(1:10, times = 2),
+    events = c(2, 3, 2, 4, 3, 2, 3, 4, 2, 9,
+               1, 0, 2, 1, 0, 3, 1, 0, 2, 7),
+    stringsAsFactors = FALSE
+  )
+  # Any monotonic pair sorts like 'period'; metrics depend only on ordering.
+  two.df <- base.df
+  two.df$period_start <- base.df$period
+  two.df$period_end <- base.df$period + 1L
+
+  res.one <- as.data.frame(getTrendMetrics(
+    base.df, id.cols = "unit_id", time.cols = "period",
+    baseline.window = 4L, include.aux = TRUE
+  ))
+  res.two <- as.data.frame(getTrendMetrics(
+    two.df, id.cols = "unit_id", time.cols = c("period_start", "period_end"),
+    baseline.window = 4L, include.aux = TRUE
+  ))
+  res.one <- res.one[order(res.one$unit_id, res.one$period), ]
+  res.two <- res.two[order(res.two$unit_id, res.two$period_start), ]
+  for (cc in c(main.cols, aux.cols)) {
+    expect_equal(res.two[[cc]], res.one[[cc]], tolerance = 1e-8, info = cc)
+  }
+})
+
+
+# ---------------------------------------------------------------------------
+# include.aux and output contract
 # ---------------------------------------------------------------------------
 test_that("include.aux controls the auxiliary columns", {
   panel.df <- makePanel(n.units = 2, n.time = 20)
@@ -366,17 +389,13 @@ test_that("include.aux controls the auxiliary columns", {
   expect_true(all(c(main.cols, aux.cols) %in% names(res.aux)))
 })
 
-
-# ---------------------------------------------------------------------------
-# Output contract
-# ---------------------------------------------------------------------------
 test_that("a tibble is returned and the input is not mutated", {
   panel.df <- makePanel(n.units = 2, n.time = 15)
-  before.df <- data.frame(panel.df)          # independent copy
+  before.df <- data.frame(panel.df)
 
   res <- getTrendMetrics(panel.df, baseline.window = 6L, include.aux = TRUE)
   expect_s3_class(res, "tbl_df")
-  expect_identical(panel.df, before.df)      # input untouched
+  expect_identical(panel.df, before.df)
 })
 
 
@@ -396,7 +415,7 @@ test_that("invalid input is rejected with informative errors", {
   expect_error(getTrendMetrics(panel.df, baseline.window = 1L), "at least 2")
   expect_error(getTrendMetrics(panel.df, spread.floor = 0), "must be > 0")
   expect_error(getTrendMetrics(panel.df[0, ]), "non-empty")
-  expect_error(getTrendMetrics(panel.df, group.cols = character(0)),
+  expect_error(getTrendMetrics(panel.df, id.cols = character(0)),
                "non-empty character vector")
   expect_error(getTrendMetrics(panel.df, min.value = "5"),
                "must be NULL or a single numeric")

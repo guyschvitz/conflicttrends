@@ -6,46 +6,48 @@
 \usage{
 getTrendRankings(
   input.df,
-  id.vars,
-  time.col = "month",
-  rank.specs,
+  id.cols,
+  time.cols = "month",
+  rank.specs = NULL,
   metric.cols = NULL,
-  aux.vars = character(0),
-  output.metric.col = "metric",
-  output.value.col = "value",
+  aux.cols = character(0),
+  metric.name.to = "metric",
+  metric.value.to = "value",
   descending = TRUE,
   tie.method = c("min", "dense", "first"),
   tie.break = character(0),
-  tie.break.descending = TRUE,
-  latest.only = TRUE,
-  period.length = 1,
-  period.unit = "month"
+  tie.break.desc = TRUE,
+  latest.only = TRUE
 )
 }
 \arguments{
 \item{input.df}{A data.frame or tibble of trend metrics in wide form (one
 column per metric), typically the output of \code{\link{getTrendMetrics}}.}
 
-\item{id.vars}{Character. Identifier columns to carry through. Must include
-\code{time.col}. Not ranked.}
+\item{id.cols}{Character. Identifier columns to carry through (not time,
+not ranked). Also used as the final tie-breaking key under
+\code{tie.method = "first"}.}
 
-\item{time.col}{Character. Name of the (Date) time column. Default "month".}
+\item{time.cols}{Character. One or more time columns (e.g. "month", or
+c("period_start", "period_end")). Carried through, added to every
+ranking's grouping, and used by \code{latest.only} (which filters on the
+last of these columns).}
 
-\item{rank.specs}{Named list. One entry per output rank column; each value
-is the character vector of scope columns to rank within (time and metric
-are added automatically). E.g.
+\item{rank.specs}{Named list or NULL. One entry per output rank column; each
+value is the character vector of scope columns to rank within (time and
+metric are added automatically). If NULL (default), a single \code{rank}
+column is produced with no additional scope. E.g.
 \code{list(global_rank = "event_type", sub_region_rank = c("region", "event_type"))}.}
 
 \item{metric.cols}{Character or NULL. Columns to rank, in the order they
 should appear as metric-factor levels. If NULL (default), taken as every
-column not in \code{id.vars} or \code{aux.vars}.}
+column not in \code{id.cols}, \code{time.cols}, or \code{aux.cols}.}
 
-\item{aux.vars}{Character. Extra non-ranked columns to carry through.
+\item{aux.cols}{Character. Extra non-ranked columns to carry through.
 Default none.}
 
-\item{output.metric.col, output.value.col}{Character. Names for the
-metric-name and value columns produced by reshaping. Defaults "metric"
-and "value".}
+\item{metric.name.to, metric.value.to}{Character. Names for the metric-name
+and value columns produced by reshaping. Defaults "metric" and "value".}
 
 \item{descending}{Logical. If TRUE (default), rank 1 is the highest value.}
 
@@ -53,7 +55,7 @@ and "value".}
 gives tied units the same rank and leaves a gap after them (competition
 ranking: 1, 1, 3). "dense" gives the same rank with no gap (1, 1, 2).
 "first" forces unique ranks, breaking ties by \code{tie.break} and then by
-\code{id.vars}; use where each rank must identify exactly one unit, such
+\code{id.cols}; use where each rank must identify exactly one unit, such
 as a top-N table.}
 
 \item{tie.break}{Character. Columns used to resolve ties, in order of
@@ -62,24 +64,17 @@ columns, not metric columns. Only affects rank values under
 \code{tie.method = "first"}; under "min" and "dense" tied values receive
 equal ranks regardless. Default none.}
 
-\item{tie.break.descending}{Logical. If TRUE (default), higher
-\code{tie.break} values rank better. Recycled to the length of
-\code{tie.break}.}
+\item{tie.break.desc}{Logical. If TRUE (default), higher \code{tie.break}
+values rank better. Recycled to the length of \code{tie.break}.}
 
 \item{latest.only}{Logical. If TRUE (default), restrict to the most recent
-\code{time.col} before ranking.}
-
-\item{period.length}{Numeric. Number of \code{period.unit}s in a period.
-Default 1.}
-
-\item{period.unit}{Character. Period unit (e.g. "month", "quarter").
-Default "month".}
+period (the maximum of the last of \code{time.cols}) before ranking.}
 }
 \value{
-A tibble in long form: identifiers (with \code{time.col} replaced by
-  \code{period_start}, \code{period_end}, \code{period_label}), auxiliary
-  columns, the metric (ordered factor) and value columns, and one integer
-  column per entry in \code{rank.specs}.
+A tibble in long form: identifiers, time columns, auxiliary columns,
+  the metric (ordered factor) and value columns, and one integer column per
+  entry in \code{rank.specs} (or a single \code{rank} column when
+  \code{rank.specs = NULL}).
 }
 \description{
 Ranks units across one or more trend metrics, within one or more grouping
@@ -88,24 +83,24 @@ columns are reshaped to long form and each requested ranking is computed as
 integer ranks within the requested scope.
 }
 \details{
-Every ranking is computed within a time period and within a metric, so
-\code{time.col} and the metric column are added to each ranking's grouping
+Every ranking is computed within a time period and within a metric, so the
+\code{time.cols} and the metric column are added to each ranking's grouping
 automatically; \code{rank.specs} therefore only names the additional scope
-that distinguishes the rankings.
+that distinguishes the rankings. If \code{rank.specs = NULL}, a single
+ungrouped ranking column named \code{rank} is produced (ranking within each
+period and metric, with no further scope).
 
-The time column is replaced in the output by \code{period_start},
-\code{period_end} and \code{period_label}, where
-\code{period_end = time + period - 1} for a period of \code{period.length}
-\code{period.unit}s. \code{time.col} must therefore be a Date, and must be
-listed in \code{id.vars}. The metric column is returned as a factor ordered
-by \code{metric.cols}.
+Period columns are expected to already be present (produced upstream) and
+are passed via \code{time.cols}; they are carried through unchanged. The
+metric column is returned as a factor ordered by \code{metric.cols}.
 }
 \examples{
 \dontrun{
 getTrendRankings(
   input.df = cet.event.trend.df,
-  id.vars = c("iso3c", "country", "region", "month", "event_type"),
-  aux.vars = c("count", "value_prev", "ref_center", "chg_vs_prev"),
+  id.cols = c("iso3c", "country", "region", "event_type"),
+  time.cols = c("period_start", "period_end"),
+  aux.cols = c("count", "value_prev", "ref_center", "chg_vs_prev"),
   metric.cols = c("level", "chg_vs_ref", "anomaly"),
   tie.method = "first",
   tie.break = c("count", "value_prev"),
